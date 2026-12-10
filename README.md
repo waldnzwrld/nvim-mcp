@@ -37,7 +37,8 @@ Just run Neovim normally — it creates an RPC socket automatically at startup
 discovers that socket on its own; there is nothing to configure.
 
 Resolution order: `--socket` flag → `NVIM_SOCKET_PATH` → `NVIM` /
-`NVIM_LISTEN_ADDRESS` → the newest live default Neovim socket on disk. An override
+`NVIM_LISTEN_ADDRESS` → the live default Neovim socket of the instance you typed in
+most recently (Neovim 0.13+, via `serverlist({info=true})`), else the newest. An override
 is only needed for a non-default target (e.g. a TCP `host:port`, or a specific
 instance among several).
 
@@ -158,12 +159,12 @@ so if it never comes up, just ask directly. The choice persists across sessions.
 
 ## Tools
 
-29 tools, compact text output. Editor/buffer/window/search tools plus ports of the author's
+30 tools, compact text output. Editor/buffer/window/search tools plus ports of the author's
 Neovim skills (LSP, Treesitter, quickfix, todo) and the ability to execute lua commands.
 
 **Core** — `vim_buffer`, `vim_command`, `vim_status`, `vim_edit`
 **Buffers** — `vim_buffer_switch`, `vim_buffer_save`, `vim_file_open`
-**Windows/positions** — `vim_window`, `vim_mark`, `vim_register`, `vim_visual`, `vim_jump`
+**Windows/positions** — `vim_window` (incl. `resize` with `anchor`), `vim_multicursor` (Nvim 0.13+), `vim_mark`, `vim_register`, `vim_visual`, `vim_jump`
 **Search** — `vim_search`, `vim_search_replace`, `vim_grep`
 **Workflow** — `vim_macro`, `vim_tab`, `vim_fold`, `vim_health`
 **Settings** — `vim_edit_highlight` (toggle/query edit-change highlighting), `vim_surface_hook` (toggle/query auto-open of edited files)

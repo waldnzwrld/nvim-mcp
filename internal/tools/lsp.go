@@ -40,15 +40,21 @@ if #out == 0 then return 'no diagnostics' end
 return table.concat(out, '\n')
 `
 
+// luaFromFname resolves the file-URI helper: vim.uri.from_fname on Nvim 0.13+,
+// the deprecated vim.uri_from_fname before that.
+const luaFromFname = `
+local from_fname = vim.uri and vim.uri.from_fname or vim.uri_from_fname
+`
+
 // luaHover ports get-lsp-hover.
-const luaHover = `
+const luaHover = luaFromFname + `
 local fname, line, char = ...
 line = line - 1
 char = char - 1
 local bufnr = vim.fn.bufnr(fname)
 if bufnr == -1 then return 'error: buffer not loaded (open the file first)' end
 local params = {
-  textDocument = {uri = vim.uri_from_fname(fname)},
+  textDocument = {uri = from_fname(fname)},
   position = {line = line, character = char},
 }
 local results = vim.lsp.buf_request_sync(bufnr, 'textDocument/hover', params, 2000)
@@ -69,7 +75,7 @@ return 'no hover info'
 `
 
 // luaSymbols ports get-lsp-symbols: flattened tree, depth-indented.
-const luaSymbols = `
+const luaSymbols = luaFromFname + `
 local fname = ...
 local bufnr = vim.fn.bufnr(fname)
 if bufnr == -1 then return 'error: buffer not loaded (open the file first)' end
@@ -90,7 +96,7 @@ local function flatten(syms, depth)
     if sym.children then flatten(sym.children, depth + 1) end
   end
 end
-local params = {textDocument = {uri = vim.uri_from_fname(fname)}}
+local params = {textDocument = {uri = from_fname(fname)}}
 local results = vim.lsp.buf_request_sync(bufnr, 'textDocument/documentSymbol', params, 3000)
 if results then
   for _, res in pairs(results) do
