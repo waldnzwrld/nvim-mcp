@@ -83,19 +83,23 @@ return table.concat(out, '\n')
 const luaEdit = `
 local startLine, mode, text, highlight = ...
 local buf = vim.api.nvim_get_current_buf()
-local newlines = vim.split(text, '\n', {plain = true})
+local _, nl = text:gsub('\n', '')
+local n = nl + 1
+-- Nvim 0.13+ takes the String as-is; its final NL only terminates the last
+-- line, so one is appended to keep vim.split semantics ("a\n" = 2 lines).
+local repl = vim.fn.has('nvim-0.13') == 1 and text .. '\n' or vim.split(text, '\n', {plain = true})
 local first, last
 if mode == 'insert' then
   first = startLine - 1
-  vim.api.nvim_buf_set_lines(buf, first, first, false, newlines)
-  last = first + #newlines
+  vim.api.nvim_buf_set_lines(buf, first, first, false, repl)
+  last = first + n
 elseif mode == 'replaceAll' then
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, newlines)
-  first, last = 0, #newlines
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, repl)
+  first, last = 0, n
 elseif mode == 'replace' then
   first = startLine - 1
-  vim.api.nvim_buf_set_lines(buf, first, first + #newlines, false, newlines)
-  last = first + #newlines
+  vim.api.nvim_buf_set_lines(buf, first, first + n, false, repl)
+  last = first + n
 else
   return 'error: mode must be insert, replace, or replaceAll'
 end
@@ -110,7 +114,7 @@ if highlight then
     pcall(vim.api.nvim_buf_set_extmark, buf, ns, l, 0, {line_hl_group = 'NvimMcpEdit'})
   end
 end
-return string.format('%s: %d line(s) at %d', mode, #newlines, startLine)
+return string.format('%s: %d line(s) at %d', mode, n, startLine)
 `
 
 func registerCore(s *mcp.Server, c *nvimc.Client, cfg *config.Store) {

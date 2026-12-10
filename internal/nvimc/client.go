@@ -216,9 +216,9 @@ func DiscoverAddress(flag string) string {
 
 // defaultSocket finds the socket Neovim creates automatically at startup under
 // stdpath("run") — $XDG_RUNTIME_DIR/nvim.<user>/ on Linux, $TMPDIR/nvim.<user>/
-// on macOS — as documented at :help rpc-connecting / server_address. It returns
-// the newest socket that actually accepts a connection, skipping stale sockets
-// left by crashed instances.
+// on macOS — as documented at :help rpc-connecting / server_address. Among
+// live sockets (stale ones from crashed instances are skipped) it prefers the
+// instance the user typed in most recently (see mostActive), else the newest.
 func defaultSocket() string {
 	user := os.Getenv("USER")
 	if user == "" {
@@ -268,6 +268,9 @@ func defaultSocket() string {
 	sort.Slice(found, func(i, j int) bool { return found[i].mod > found[j].mod })
 	for _, c := range found {
 		if socketAlive(c.path) {
+			if a := mostActive(c.path); a != "" {
+				return a
+			}
 			return c.path
 		}
 	}
@@ -283,4 +286,45 @@ func socketAlive(path string) bool {
 	}
 	_ = conn.Close()
 	return true
+}
+
+// luaMostActive returns the peer server address with the most recent user
+// input (v:useractive), or "" when nobody has typed yet or serverlist() has no
+// info option (Nvim < 0.13).
+const luaMostActive = `
+local ok, list = pcall(vim.fn.serverlist, {info = true})
+if not ok or type(list[1]) ~= 'table' then return '' end
+local best, t = '', 0
+for _, s in ipairs(list) do
+  if type(s.active) == 'number' and s.active > t then best, t = s.addr, s.active end
+end
+return best
+`
+
+// mostActive asks the Nvim at addr for every running Nvim (serverlist with
+// info=true lists peers too) and returns the live one the user used last, or
+// "" to fall back to the newest socket. A busy Nvim is given one second.
+func mostActive(addr string) string {
+	conn, err := nvim.Dial(addr)
+	if err != nil {
+		return ""
+	}
+	defer conn.Close()
+	ch := make(chan string, 1)
+	go func() {
+		var best string
+		if conn.ExecLua(luaMostActive, &best) != nil {
+			best = ""
+		}
+		ch <- best
+	}()
+	select {
+	case best := <-ch:
+		if best != "" && best != addr && !socketAlive(best) {
+			return ""
+		}
+		return best
+	case <-time.After(time.Second):
+		return ""
+	}
 }
