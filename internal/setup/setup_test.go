@@ -173,6 +173,20 @@ func TestAtomicWritePreservesMode(t *testing.T) {
 	}
 }
 
+func TestAtomicWriteNewFileMode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := atomicWrite(path, []byte("{}\n")); err != nil {
+		t.Fatalf("atomicWrite: %v", err)
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %o, want 600", fi.Mode().Perm())
+	}
+}
+
 func TestAtomicWriteFollowsSymlink(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "real.json")

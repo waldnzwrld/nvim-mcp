@@ -328,9 +328,8 @@ func atomicWrite(path string, data []byte) error {
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
 	}
-	// Keep the existing file's permissions; default to 0644 for a new file, since
-	// os.CreateTemp makes the temp file 0600.
-	mode := os.FileMode(0o644)
+	// Keep the existing file's permissions; a new file stays 0600 (settings may hold secrets).
+	mode := os.FileMode(0o600)
 	if fi, err := os.Stat(path); err == nil {
 		mode = fi.Mode().Perm()
 	}
