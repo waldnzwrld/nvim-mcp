@@ -81,26 +81,27 @@ func (c *Client) SetOnEvent(fn func(kind string)) {
 func (c *Client) Connect() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	_, err := c.ensure()
+	_, _, err := c.ensure()
 	return err
 }
 
-// ensure returns a live connection, dialing if necessary. Caller must hold mu.
-func (c *Client) ensure() (*nvim.Nvim, error) {
+// ensure returns a live connection, dialing if necessary, and reports whether it
+// dialed a fresh one. Caller must hold mu.
+func (c *Client) ensure() (conn *nvim.Nvim, fresh bool, err error) {
 	if c.conn != nil {
-		return c.conn, nil
+		return c.conn, false, nil
 	}
 	addr := DiscoverAddress(c.flagAddr)
 	if addr == "" {
-		return nil, fmt.Errorf("no running Neovim found; start Neovim, or set NVIM_SOCKET_PATH / --socket")
+		return nil, false, fmt.Errorf("no running Neovim found; start Neovim, or set NVIM_SOCKET_PATH / --socket")
 	}
-	conn, err := nvim.Dial(addr)
+	conn, err = nvim.Dial(addr)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	c.conn = conn
 	c.setupEvents(conn)
-	return conn, nil
+	return conn, true, nil
 }
 
 // setupEvents wires the nvim→MCP change bridge on a freshly dialed connection.
@@ -128,47 +129,40 @@ func (c *Client) reset() {
 
 // Lua executes a Lua chunk and decodes its returned value into result (which may
 // be nil). Arguments are available as `...` inside the chunk. A chunk that
-// should yield a value must prefix it with `return`. On a connection error the
-// call is retried once against a fresh connection.
+// should yield a value must prefix it with `return`.
 func (c *Client) Lua(code string, result interface{}, args ...interface{}) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-
-	conn, err := c.ensure()
-	if err != nil {
-		return err
-	}
-	if err := conn.ExecLua(code, result, args...); err != nil {
-		if !isConnErr(err) {
-			return err
-		}
-		c.reset()
-		conn, err = c.ensure()
-		if err != nil {
-			return err
-		}
-		return conn.ExecLua(code, result, args...)
-	}
-	return nil
+	return c.call(func(conn *nvim.Nvim) error { return conn.ExecLua(code, result, args...) })
 }
 
 // Command runs a single ex-command.
 func (c *Client) Command(cmd string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	conn, err := c.ensure()
+	return c.call(func(conn *nvim.Nvim) error { return conn.Command(cmd) })
+}
+
+// call runs do against a live connection. A reused connection may be stale (the
+// previous Neovim exited and a new one started), so before sending it is probed
+// with a cheap idempotent Eval and redialed if dead. The real request — which
+// may mutate the buffer — is therefore sent exactly once on a known-good
+// connection and never replayed, so a dropped reply can't double-apply an edit.
+// Caller holds mu.
+func (c *Client) call(do func(*nvim.Nvim) error) error {
+	conn, fresh, err := c.ensure()
 	if err != nil {
 		return err
 	}
-	if err := conn.Command(cmd); err != nil && isConnErr(err) {
-		c.reset()
-		if conn, err = c.ensure(); err != nil {
-			return err
+	if !fresh {
+		if err := conn.Eval("1", new(int)); err != nil {
+			c.reset()
+			if conn, _, err = c.ensure(); err != nil {
+				return err
+			}
 		}
-		return conn.Command(cmd)
-	} else {
-		return err
 	}
+	return do(conn)
 }
 
 // Close releases the underlying connection.
@@ -176,21 +170,6 @@ func (c *Client) Close() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.reset()
-}
-
-// isConnErr reports whether err looks like a broken/absent RPC connection, as
-// opposed to a Lua/Vim error returned by an otherwise-healthy nvim.
-func isConnErr(err error) bool {
-	if err == nil {
-		return false
-	}
-	s := strings.ToLower(err.Error())
-	for _, m := range []string{"closed", "broken pipe", "eof", "connection", "reset", "use of closed"} {
-		if strings.Contains(s, m) {
-			return true
-		}
-	}
-	return false
 }
 
 // DiscoverAddress resolves the nvim address to dial, in priority order:

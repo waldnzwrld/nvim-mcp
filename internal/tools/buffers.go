@@ -41,7 +41,7 @@ if b ~= -1 and vim.api.nvim_buf_is_loaded(b) then
   vim.api.nvim_buf_call(b, function() vim.cmd('write') end)
   return 'saved ' .. fname
 end
-return 'not found: ' .. fname
+return 'error: not found: ' .. fname
 `
 
 // luaFindBuf resolves symlinks (e.g. macOS /tmp -> /private/tmp) and returns a

@@ -91,7 +91,7 @@ if action == 'add' then
   for i, p in ipairs(pos) do
     local ok, err = pcall(vim.api.nvim_buf_set_extmark, buf, ns, p[1] - 1, p[2] - 1, {})
     if not ok then
-      return string.format('error at %d:%d (added %d): %s', p[1], p[2], i - 1, tostring(err))
+      return string.format('error: at %d:%d (added %d): %s', p[1], p[2], i - 1, tostring(err))
     end
   end
   return string.format('added %d cursor(s)', #pos)
