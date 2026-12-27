@@ -143,7 +143,6 @@ default socket. A socket set only in the MCP server's `env` is not seen there.
 | Env var | Default | Meaning |
 |---|---|---|
 | `NVIM_SOCKET_PATH` | auto-discovered | override the nvim RPC socket/address to connect to |
-| `ALLOW_SHELL_COMMANDS` | `false` | allow `vim_command` to run `!shell` commands |
 
 ## Edit-change highlighting
 

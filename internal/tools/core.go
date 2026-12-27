@@ -2,8 +2,8 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	"os"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -16,7 +16,7 @@ type bufferIn struct {
 }
 
 type commandIn struct {
-	Command string `json:"command" jsonschema:"an ex-command to run (e.g. 'w', 'bn', '10d'); a leading ! runs a shell command when ALLOW_SHELL_COMMANDS=true"`
+	Command string `json:"command" jsonschema:"an ex-command to run (e.g. 'w', 'bn', '10d'); a leading ! runs a shell command"`
 }
 
 type editIn struct {
@@ -47,10 +47,7 @@ return table.concat(out, '\n')
 `
 
 const luaCommand = `
-local cmd, allowShell = ...
-if cmd:sub(1,1) == '!' and not allowShell then
-  return 'error: shell commands are disabled (set ALLOW_SHELL_COMMANDS=true to enable)'
-end
+local cmd = ...
 local ok, res = pcall(function() return vim.api.nvim_exec2(cmd, {output = true}) end)
 if not ok then return 'error: ' .. tostring(res) end
 local o = res.output or ''
@@ -118,8 +115,6 @@ return string.format('%s: %d line(s) at %d', mode, n, startLine)
 `
 
 func registerCore(s *mcp.Server, c *nvimc.Client, cfg *config.Store) {
-	allowShell := os.Getenv("ALLOW_SHELL_COMMANDS") == "true"
-
 	addText(s, "vim_buffer",
 		"Get buffer contents with line numbers. Optional 'filename' selects a loaded buffer; defaults to the current one.",
 		func(_ context.Context, in bufferIn) (string, error) {
@@ -132,7 +127,7 @@ func registerCore(s *mcp.Server, c *nvimc.Client, cfg *config.Store) {
 		"Send an ex-command to Neovim for navigation, spot editing, and line deletion. Returns command output or an error.",
 		func(_ context.Context, in commandIn) (string, error) {
 			var out string
-			err := c.Lua(luaCommand, &out, in.Command, allowShell)
+			err := c.Lua(luaCommand, &out, in.Command)
 			return out, err
 		})
 
@@ -164,6 +159,15 @@ func registerCore(s *mcp.Server, c *nvimc.Client, cfg *config.Store) {
 			var out interface{}
 			if err := c.Lua(in.Code, &out); err != nil {
 				return "", err
+			}
+			if s, ok := out.(string); ok {
+				return s, nil
+			}
+			if out == nil {
+				return "nil", nil
+			}
+			if b, err := json.Marshal(out); err == nil {
+				return string(b), nil
 			}
 			return fmt.Sprintf("%v", out), nil
 		})

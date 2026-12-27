@@ -322,6 +322,18 @@ func concat(parts ...[]byte) []byte {
 }
 
 func atomicWrite(path string, data []byte) error {
+	// Follow a symlink to its target so we rewrite the real file in place (e.g. a
+	// settings.json managed by stow/chezmoi/nix) instead of replacing the link
+	// with a plain file. A non-existent path is created as-is.
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
+	// Keep the existing file's permissions; default to 0644 for a new file, since
+	// os.CreateTemp makes the temp file 0600.
+	mode := os.FileMode(0o644)
+	if fi, err := os.Stat(path); err == nil {
+		mode = fi.Mode().Perm()
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -331,6 +343,11 @@ func atomicWrite(path string, data []byte) error {
 	}
 	tmpName := tmp.Name()
 	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Chmod(mode); err != nil {
 		tmp.Close()
 		os.Remove(tmpName)
 		return err

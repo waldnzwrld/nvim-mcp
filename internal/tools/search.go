@@ -49,7 +49,8 @@ local flags = ''
 if g then flags = flags .. 'g' end
 if ic then flags = flags .. 'i' end
 if confirm then flags = flags .. 'c' end
-local cmd = string.format('%%s/%s/%s/%s', pat, rep, flags)
+local function esc(s) return (s:gsub('(\\*)/', function(b) if #b % 2 == 0 then return b .. '\\/' end end)) end
+local cmd = string.format('%%s/%s/%s/%s', esc(pat), esc(rep), flags)
 local ok, err = pcall(function() vim.cmd(cmd) end)
 if not ok then return 'error: ' .. tostring(err) end
 return 'substituted'
@@ -58,7 +59,8 @@ return 'substituted'
 const luaGrep = `
 local pat, fp = ...
 if fp == nil or fp == '' then fp = '**/*' end
-local ok, err = pcall(function() vim.cmd(string.format('silent! vimgrep /%s/j %s', pat, fp)) end)
+local function esc(s) return (s:gsub('(\\*)/', function(b) if #b % 2 == 0 then return b .. '\\/' end end)) end
+local ok, err = pcall(function() vim.cmd(string.format('silent! vimgrep /%s/j %s', esc(pat), fp)) end)
 if not ok then return 'error: ' .. tostring(err) end
 local out = {}
 for _, v in ipairs(vim.fn.getqflist()) do

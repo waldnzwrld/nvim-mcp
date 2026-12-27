@@ -63,11 +63,15 @@ func addText[In any](s *mcp.Server, name, desc string, fn func(context.Context, 
 			if err != nil {
 				return nil, nil, err
 			}
+			// A chunk that reports failure returns an "error: …" string; flag it
+			// IsError so the model can tell a failed call from a successful one.
+			isErr := strings.HasPrefix(out, "error:")
 			// Append the one-time first-run setup prompt (empty after it has
 			// fired once, or when nothing is left to configure).
 			claude := req != nil && req.Session != nil && ClaudeCode(req.Session.InitializeParams())
 			out += firstRunBanner(claude)
 			return &mcp.CallToolResult{
+				IsError: isErr,
 				Content: []mcp.Content{&mcp.TextContent{Text: out}},
 			}, nil, nil
 		})
